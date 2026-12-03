@@ -91,8 +91,9 @@ Touch controls, controllers, TV output, cheats, saves, Play as Mario and texture
 
 ## Current status
 
-**Ottsel 0.1.2 is a developer preview.** It fixes playing on a TV or monitor connected to an iPad, where
-the game now comes up the right way up and fills the screen. In November 2026 it was installed over the
+**Ottsel 0.1.3 is a developer preview.** It keeps the previous session's logs when you reopen the app, so
+**Share Logs…** can send the session that crashed. Since 0.1.2 the game comes up the right way up and
+fills the screen on a TV or monitor connected to an iPad: in November 2026 0.1.2 was installed over the
 previous build with saves kept, opened from PadMint and played on an iPad Pro connected to a 1280×720 TV
 with a controller. Since 0.1.1, **••• → Show Touch Controls** keeps the touch controls on screen while you
 use a controller, keyboard or mouse.
