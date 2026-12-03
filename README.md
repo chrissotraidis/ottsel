@@ -181,7 +181,8 @@ copying OpenGOAL saves from a PC, and why the music stops in menus.
 ## Report a problem
 
 Use **••• → Help & Feedback → Report a Problem** in the app. It opens a GitHub device report with your
-device, OS version and frame rate filled in, and **Share Logs…** shares the app's logs. You can also open a
+device, OS version and frame rate filled in, and **Share Logs…** shares the app's logs, including the
+session before this one. After a crash, reopen Ottsel once and share the logs then. You can also open a
 [device report](https://github.com/chrissotraidis/ottsel/issues/new?template=device_report.yml) or a
 [bug report](https://github.com/chrissotraidis/ottsel/issues/new?template=bug_report.yml) directly.
 Include the exact commit or version, device, OS version and steps. A report from an iPad, iPhone or Mac
