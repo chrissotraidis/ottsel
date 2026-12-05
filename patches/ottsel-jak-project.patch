@@ -13553,7 +13553,7 @@ index 8d936e924..0b16128d6 100644
          (calculate-basis-functions-vector! s4-0 s3-0 a2-1 (the-as (pointer float) arg4)))
        ;;(.addiu v1-7 s3-0 -3)
 diff --git a/goal_src/jak1/engine/gfx/foreground/bones.gc b/goal_src/jak1/engine/gfx/foreground/bones.gc
-index cadfe3ed5..ecec6592d 100644
+index cadfe3ed5..929b09022 100644
 --- a/goal_src/jak1/engine/gfx/foreground/bones.gc
 +++ b/goal_src/jak1/engine/gfx/foreground/bones.gc
 @@ -927,6 +927,13 @@
@@ -13570,6 +13570,31 @@ index cadfe3ed5..ecec6592d 100644
      ;; merc draw asm will check this.
      (when (zero? (-> (scratchpad-object terrain-context) work foreground bone-mem work next-merc))
        (set! (-> (scratchpad-object terrain-context) work foreground bone-mem work next-merc) start-packet))
+@@ -1405,6 +1412,8 @@
+     (none)))
+ 
+ ;; TODO
++(define *ottsel-hud-light-trace* 0)
++
+ (defun draw-bones-hud ((arg0 draw-control) (arg1 dma-buffer))
+   (local-vars (at-0 object) (at-2 int) (t2-10 vu-lights) (t3-3 uint128) (t3-4 uint128) (t3-5 uint128) (t3-6 uint128))
+   (let ((v1-0 arg0)
+@@ -1487,6 +1496,15 @@
+                          (let ((t1-12 (&+ t1-11 16))) (+ t0-13 -1) (store-qw (&+ t1-12 -16) t3-6))))))
+                  (label cfg-14)
+                  0
++                 ;; ottsel#22 diagnostic: the HUD lights draw-bones-hud copied for an env-mapped model.
++                 (when (< *ottsel-hud-light-trace* 4)
++                   (+! *ottsel-hud-light-trace* 1)
++                   (let ((src (the-as (inline-array vector) (+ 64 (scratchpad-object int))))
++                         (dst (the-as (inline-array vector) (-> *merc-bucket-info* light))))
++                     (format 0 "OTTSEL HUD LIGHT model=~A effect=~D~%" (-> v1-0 mgeo name) a3-2)
++                     (dotimes (q 7)
++                       (format 0 "OTTSEL HUD LIGHT q~D src=~f,~f,~f,~f~%" q (-> src q x) (-> src q y) (-> src q z) (-> src q w))
++                       (format 0 "OTTSEL HUD LIGHT q~D dst=~f,~f,~f,~f~%" q (-> dst q x) (-> dst q y) (-> dst q z) (-> dst q w)))))
+                  (set! (-> *merc-bucket-info* effect a3-2 color-fade) (new 'static 'rgba :r #x80 :g #x80 :b #x80 :a #x80))
+                  (set! (-> *merc-bucket-info* effect a3-2 use-mercneric) (the-as uint 1)))
+                 (else (set! (-> *merc-bucket-info* effect a3-2 use-mercneric) (the-as uint 1))))))
 diff --git a/goal_src/jak1/engine/gfx/shadow/shadow.gc b/goal_src/jak1/engine/gfx/shadow/shadow.gc
 index 06b173a02..57c12ec2a 100644
 --- a/goal_src/jak1/engine/gfx/shadow/shadow.gc
