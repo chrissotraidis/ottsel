@@ -91,9 +91,10 @@ Touch controls, controllers, TV output, cheats, saves, Play as Mario and texture
 
 ## Current status
 
-**Ottsel 0.1.4 is a developer preview.** When a boot check stops the game, the log that **Share Logs…** sends
-now says why. One of those checks stopped earlier versions at boot inside LiveContainer, and 0.1.4 passes it
-(LiveContainer itself is not supported or tested).
+**Ottsel 0.1.5 is a developer preview.** When a boot check stops the game, the log that **Share Logs…** sends
+says why, and for a memory protection check it names the range and the protection found. One of those checks
+stopped earlier versions at boot inside LiveContainer, and 0.1.4 passes it (LiveContainer itself is not
+supported or tested).
 Since 0.1.3 the previous session's logs are kept when you reopen the app, so **Share Logs…** can send the
 session that crashed. Since 0.1.2 the game comes up the right way up and
 fills the screen on a TV or monitor connected to an iPad: in November 2026 0.1.2 was installed over the
