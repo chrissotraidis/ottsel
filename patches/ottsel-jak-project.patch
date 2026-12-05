@@ -2352,14 +2352,28 @@ index c6b58997e..d31c740b2 100644
        if (ImGui::TreeNode("ImGui Styling")) {
          if (ImGui::InputFloat("Font Scale", &Gfx::g_debug_settings.imgui_font_scale)) {
 diff --git a/game/graphics/opengl_renderer/foreground/Generic2.cpp b/game/graphics/opengl_renderer/foreground/Generic2.cpp
-index 6f0a67412..a08ff6da3 100644
+index 6f0a67412..bac62eee3 100644
 --- a/game/graphics/opengl_renderer/foreground/Generic2.cpp
 +++ b/game/graphics/opengl_renderer/foreground/Generic2.cpp
-@@ -78,6 +78,11 @@ void Generic2::render_in_mode(DmaFollower& dma,
+@@ -1,5 +1,7 @@
+ #include "Generic2.h"
+ 
++#include "common/log/log.h"
++
+ #include "game/graphics/opengl_renderer/AdgifHandler.h"
+ 
+ #include "third-party/imgui/imgui.h"
+@@ -78,6 +80,17 @@ void Generic2::render_in_mode(DmaFollower& dma,
      }
    }
  
 +  if (m_overflowed) {
++    static int orb_trace_overflow_dma = 0;
++    if (orb_trace_overflow_dma < 20) {
++      orb_trace_overflow_dma++;
++      lg::warn("[orb-trace] dma overflow: frags {} adgifs {} verts {}", m_next_free_frag,
++               m_next_free_adgif, m_next_free_vert);
++    }
 +    m_empty = true;
 +    return;
 +  }
@@ -2367,11 +2381,17 @@ index 6f0a67412..a08ff6da3 100644
    m_empty = m_next_free_vert == 0;
  
    {
-@@ -100,9 +105,14 @@ void Generic2::render_in_mode(DmaFollower& dma,
+@@ -100,9 +113,20 @@ void Generic2::render_in_mode(DmaFollower& dma,
      }
    }
  
 +  if (m_overflowed) {
++    static int orb_trace_overflow_setup = 0;
++    if (orb_trace_overflow_setup < 20) {
++      orb_trace_overflow_setup++;
++      lg::warn("[orb-trace] setup overflow: buckets {} idx {} verts {}", m_next_free_bucket,
++               m_next_free_idx, m_next_free_vert);
++    }
 +    m_empty = true;
 +    return;
 +  }
@@ -2444,10 +2464,18 @@ index 510abb0ed..ca9b68b9e 100644
 +  bool m_overflowed = false;
  };
 diff --git a/game/graphics/opengl_renderer/foreground/Generic2_Build.cpp b/game/graphics/opengl_renderer/foreground/Generic2_Build.cpp
-index decd5a488..af5f5be9a 100644
+index decd5a488..a4df266ae 100644
 --- a/game/graphics/opengl_renderer/foreground/Generic2_Build.cpp
 +++ b/game/graphics/opengl_renderer/foreground/Generic2_Build.cpp
-@@ -244,8 +244,11 @@ void Generic2::draws_to_buckets() {
+@@ -1,5 +1,7 @@
+ #include "Generic2.h"
+ 
++#include "common/log/log.h"
++
+ /*!
+  * Main function to set up Generic2 draw lists.
+  * This function figures out which vertices belong to which draw settings.
+@@ -244,8 +246,11 @@ void Generic2::draws_to_buckets() {
        // put all hud draws in separate buckets.
        // there's some really weird messed up draws for the orbs that fly up to the corner when
        // breaking a crate on a zoomer.
@@ -2460,7 +2488,7 @@ index decd5a488..af5f5be9a 100644
        draw_key_to_bucket[ad.key()] = bucket_idx;
        auto& bucket = m_buckets[bucket_idx];
        bucket.tbp = ad.tbp;
-@@ -258,8 +261,11 @@ void Generic2::draws_to_buckets() {
+@@ -258,8 +263,11 @@ void Generic2::draws_to_buckets() {
        const auto& bucket_it = draw_key_to_bucket.find(key);
        if (bucket_it == draw_key_to_bucket.end()) {
          // new bucket!
@@ -2473,7 +2501,7 @@ index decd5a488..af5f5be9a 100644
          draw_key_to_bucket[key] = bucket_idx;
          auto& bucket = m_buckets[bucket_idx];
          bucket.tbp = ad.tbp;
-@@ -350,6 +356,10 @@ void Generic2::final_vertex_update() {
+@@ -350,6 +358,10 @@ void Generic2::final_vertex_update() {
    for (u32 i = 0; i < m_next_free_adgif; i++) {
      auto& ad = m_adgifs[i];
      for (u32 j = 0; j < ad.vtx_count; j++) {
@@ -2484,7 +2512,7 @@ index decd5a488..af5f5be9a 100644
        m_verts[ad.vtx_idx + j].flags = ad.vtx_flags;
      }
    }
-@@ -360,20 +370,44 @@ void Generic2::final_vertex_update() {
+@@ -360,20 +372,50 @@ void Generic2::final_vertex_update() {
   */
  void Generic2::build_index_buffer() {
    for (u32 bucket_idx = 0; bucket_idx < m_next_free_bucket; bucket_idx++) {
@@ -2522,14 +2550,20 @@ index decd5a488..af5f5be9a 100644
            m_indices[m_next_free_idx++] = vidx;
            bucket.tri_count++;
          } else {
-+          if (!generic2_range_fits(m_next_free_idx, 3, m_indices.size()) || vidx == 0) {
++          if (!generic2_range_fits(m_next_free_idx, 3, m_indices.size())) {
 +            m_overflowed = true;
 +            return;
++          }
++          static int orb_trace_first_vertex = 0;
++          if (vidx == 0 && orb_trace_first_vertex < 20) {
++            orb_trace_first_vertex++;
++            lg::warn("[orb-trace] bucket {} starts with a non-adc vertex (hud {})", bucket_idx,
++                     adgif.uses_hud);
 +          }
            m_indices[m_next_free_idx++] = UINT32_MAX;
            m_indices[m_next_free_idx++] = vidx - 1;
            m_indices[m_next_free_idx++] = vidx;
-@@ -385,4 +419,4 @@ void Generic2::build_index_buffer() {
+@@ -385,4 +427,4 @@ void Generic2::build_index_buffer() {
  
      bucket.idx_count = m_next_free_idx - bucket.idx_idx;
    }
