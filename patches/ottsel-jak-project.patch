@@ -2385,10 +2385,10 @@ index 6f0a67412..a08ff6da3 100644
 \ No newline at end of file
 +}
 diff --git a/game/graphics/opengl_renderer/foreground/Generic2.h b/game/graphics/opengl_renderer/foreground/Generic2.h
-index 510abb0ed..ca9b68b9e 100644
+index 510abb0ed..4eb2618ca 100644
 --- a/game/graphics/opengl_renderer/foreground/Generic2.h
 +++ b/game/graphics/opengl_renderer/foreground/Generic2.h
-@@ -2,6 +2,10 @@
+@@ -2,6 +2,19 @@
  
  #include "game/graphics/opengl_renderer/BucketRenderer.h"
  
@@ -2396,10 +2396,19 @@ index 510abb0ed..ca9b68b9e 100644
 +  return start <= capacity && count <= capacity - start;
 +}
 +
++#ifdef OTTSEL_GLES
++// ANGLE's Metal backend reports primitive restart as enabled but does not restart these strips, so
++// separate strips get joined into long stray triangles (ottsel#22, the pause-menu orb). The GLES
++// build expands each strip into a triangle list, which needs no restart.
++constexpr GLenum GENERIC2_PRIMITIVE = GL_TRIANGLES;
++#else
++constexpr GLenum GENERIC2_PRIMITIVE = GL_TRIANGLE_STRIP;
++#endif
++
  class Generic2 {
   public:
    Generic2(ShaderLibrary& shaders,
-@@ -179,19 +183,29 @@ class Generic2 {
+@@ -179,19 +192,29 @@ class Generic2 {
    std::vector<u32> m_indices;
    u32 m_max_indices_seen = 0;
  
@@ -2437,14 +2446,14 @@ index 510abb0ed..ca9b68b9e 100644
    }
  
    static constexpr int ALPHA_MODE_COUNT = 7;
-@@ -208,4 +222,5 @@ class Generic2 {
+@@ -208,4 +231,5 @@ class Generic2 {
    } m_ogl;
  
    bool m_empty = false;
 +  bool m_overflowed = false;
  };
 diff --git a/game/graphics/opengl_renderer/foreground/Generic2_Build.cpp b/game/graphics/opengl_renderer/foreground/Generic2_Build.cpp
-index decd5a488..af5f5be9a 100644
+index decd5a488..059c255be 100644
 --- a/game/graphics/opengl_renderer/foreground/Generic2_Build.cpp
 +++ b/game/graphics/opengl_renderer/foreground/Generic2_Build.cpp
 @@ -244,8 +244,11 @@ void Generic2::draws_to_buckets() {
@@ -2484,7 +2493,7 @@ index decd5a488..af5f5be9a 100644
        m_verts[ad.vtx_idx + j].flags = ad.vtx_flags;
      }
    }
-@@ -360,20 +370,44 @@ void Generic2::final_vertex_update() {
+@@ -360,23 +370,73 @@ void Generic2::final_vertex_update() {
   */
  void Generic2::build_index_buffer() {
    for (u32 bucket_idx = 0; bucket_idx < m_next_free_bucket; bucket_idx++) {
@@ -2496,6 +2505,38 @@ index decd5a488..af5f5be9a 100644
      bucket.tri_count = 0;
      bucket.idx_idx = m_next_free_idx;
  
++    // Appends one index of the strip stream (UINT32_MAX restarts the strip). For a triangle list,
++    // it keeps the last two vertices of the current strip and writes a triangle per new vertex.
++    u32 strip_prev[2] = {0, 0};
++    u32 strip_len = 0;
++    auto add_index = [&](u32 idx) {
++      if (GENERIC2_PRIMITIVE == GL_TRIANGLE_STRIP) {
++        if (!generic2_range_fits(m_next_free_idx, 1, m_indices.size())) {
++          m_overflowed = true;
++          return false;
++        }
++        m_indices[m_next_free_idx++] = idx;
++        return true;
++      }
++      if (idx == UINT32_MAX) {
++        strip_len = 0;
++        return true;
++      }
++      if (strip_len >= 2) {
++        if (!generic2_range_fits(m_next_free_idx, 3, m_indices.size())) {
++          m_overflowed = true;
++          return false;
++        }
++        m_indices[m_next_free_idx++] = strip_prev[0];
++        m_indices[m_next_free_idx++] = strip_prev[1];
++        m_indices[m_next_free_idx++] = idx;
++      }
++      strip_prev[0] = strip_prev[1];
++      strip_prev[1] = idx;
++      strip_len++;
++      return true;
++    };
++
      u32 adgif_idx = bucket.start;
      while (adgif_idx != UINT32_MAX) {
 +      if (adgif_idx >= m_adgifs.size()) {
@@ -2503,11 +2544,10 @@ index decd5a488..af5f5be9a 100644
 +        return;
 +      }
        auto& adgif = m_adgifs[adgif_idx];
-+      if (!generic2_range_fits(m_next_free_idx, 1, m_indices.size())) {
-+        m_overflowed = true;
+-      m_indices[m_next_free_idx++] = UINT32_MAX;
++      if (!add_index(UINT32_MAX)) {
 +        return;
 +      }
-       m_indices[m_next_free_idx++] = UINT32_MAX;
        for (u32 vidx = adgif.vtx_idx; vidx < adgif.vtx_idx + adgif.vtx_count; vidx++) {
 +        if (vidx >= m_verts.size()) {
 +          m_overflowed = true;
@@ -2515,21 +2555,24 @@ index decd5a488..af5f5be9a 100644
 +        }
          auto& vtx = m_verts[vidx];
          if (vtx.adc) {
-+          if (!generic2_range_fits(m_next_free_idx, 1, m_indices.size())) {
-+            m_overflowed = true;
+-          m_indices[m_next_free_idx++] = vidx;
++          if (!add_index(vidx)) {
 +            return;
 +          }
-           m_indices[m_next_free_idx++] = vidx;
            bucket.tri_count++;
          } else {
-+          if (!generic2_range_fits(m_next_free_idx, 3, m_indices.size()) || vidx == 0) {
-+            m_overflowed = true;
+-          m_indices[m_next_free_idx++] = UINT32_MAX;
+-          m_indices[m_next_free_idx++] = vidx - 1;
+-          m_indices[m_next_free_idx++] = vidx;
++          // At vidx 0, vidx - 1 wraps to UINT32_MAX, another restart, as in upstream. The HUD bucket
++          // starts this way, so treating it as an overflow dropped the pause-menu orb (ottsel#22).
++          if (!add_index(UINT32_MAX) || !add_index(vidx - 1) || !add_index(vidx)) {
 +            return;
 +          }
-           m_indices[m_next_free_idx++] = UINT32_MAX;
-           m_indices[m_next_free_idx++] = vidx - 1;
-           m_indices[m_next_free_idx++] = vidx;
-@@ -385,4 +419,4 @@ void Generic2::build_index_buffer() {
+         }
+       }
+       bucket.tri_count -= 2;
+@@ -385,4 +445,4 @@ void Generic2::build_index_buffer() {
  
      bucket.idx_count = m_next_free_idx - bucket.idx_idx;
    }
@@ -2722,6 +2765,28 @@ index fdab19b57..95170498a 100644
 -}
 \ No newline at end of file
 +}
+diff --git a/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp b/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp
+index 434ee92f5..7ddc2cace 100644
+--- a/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp
++++ b/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp
+@@ -273,7 +273,7 @@ void Generic2::do_draws_for_alpha(SharedRenderState* render_state,
+       setup_opengl_for_draw_mode(first.mode, first.fix, render_state);
+       setup_opengl_tex(0, first.tbp, first.mode.get_filt_enable(), first.mode.get_clamp_s_enable(),
+                        first.mode.get_clamp_t_enable(), render_state);
+-      glDrawElements(GL_TRIANGLE_STRIP, bucket.idx_count, GL_UNSIGNED_INT,
++      glDrawElements(GENERIC2_PRIMITIVE, bucket.idx_count, GL_UNSIGNED_INT,
+                      (void*)(sizeof(u32) * bucket.idx_idx));
+       prof.add_draw_call();
+       prof.add_tri(bucket.tri_count);
+@@ -289,7 +289,7 @@ void Generic2::do_hud_draws(SharedRenderState* render_state, ScopedProfilerNode&
+       setup_opengl_for_draw_mode(first.mode, first.fix, render_state);
+       setup_opengl_tex(0, first.tbp, first.mode.get_filt_enable(), first.mode.get_clamp_s_enable(),
+                        first.mode.get_clamp_t_enable(), render_state);
+-      glDrawElements(GL_TRIANGLE_STRIP, bucket.idx_count, GL_UNSIGNED_INT,
++      glDrawElements(GENERIC2_PRIMITIVE, bucket.idx_count, GL_UNSIGNED_INT,
+                      (void*)(sizeof(u32) * bucket.idx_idx));
+       prof.add_draw_call();
+       prof.add_tri(bucket.tri_count);
 diff --git a/game/graphics/opengl_renderer/foreground/Merc2.cpp b/game/graphics/opengl_renderer/foreground/Merc2.cpp
 index 68bebd86b..43628b754 100644
 --- a/game/graphics/opengl_renderer/foreground/Merc2.cpp
