@@ -2806,6 +2806,84 @@ index fdab19b57..95170498a 100644
 -}
 \ No newline at end of file
 +}
+diff --git a/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp b/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp
+index 434ee92f5..5c8de783a 100644
+--- a/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp
++++ b/game/graphics/opengl_renderer/foreground/Generic2_OpenGL.cpp
+@@ -1,5 +1,9 @@
+ #include "common/log/log.h"
+ 
++#include <filesystem>
++#include <utility>
++#include <vector>
++
+ #include "Generic2.h"
+ #include "game/graphics/gfx.h"
+ 
+@@ -282,6 +286,47 @@ void Generic2::do_draws_for_alpha(SharedRenderState* render_state,
+ }
+ 
+ void Generic2::do_hud_draws(SharedRenderState* render_state, ScopedProfilerNode& prof) {
++  // ottsel#22 diagnostic: report the restart state, and with /tmp/ottsel-hud-triangles present draw
++  // the HUD strips as a triangle list that does not depend on primitive restart.
++  static int orb_trace_restart = 0;
++  if (orb_trace_restart < 5) {
++    orb_trace_restart++;
++    GLenum err_before = glGetError();
++    lg::warn("[orb-trace] hud draw: restart enabled {} error {:x}",
++             (int)glIsEnabled(GL_PRIMITIVE_RESTART), (u32)err_before);
++  }
++  bool as_triangles = std::filesystem::exists("/tmp/ottsel-hud-triangles");
++  std::vector<u32> triangle_indices;
++  std::vector<std::pair<u32, u32>> triangle_ranges(m_next_free_bucket, {0, 0});
++  if (as_triangles) {
++    for (u32 i = 0; i < m_next_free_bucket; i++) {
++      auto& bucket = m_buckets[i];
++      if (!m_adgifs[bucket.start].uses_hud) {
++        continue;
++      }
++      u32 start = triangle_indices.size();
++      u32 strip[2] = {0, 0};
++      u32 strip_len = 0;
++      for (u32 k = bucket.idx_idx; k < bucket.idx_idx + bucket.idx_count; k++) {
++        u32 idx = m_indices[k];
++        if (idx == UINT32_MAX) {
++          strip_len = 0;
++          continue;
++        }
++        if (strip_len >= 2) {
++          triangle_indices.push_back(strip[0]);
++          triangle_indices.push_back(strip[1]);
++          triangle_indices.push_back(idx);
++        }
++        strip[0] = strip[1];
++        strip[1] = idx;
++        strip_len++;
++      }
++      triangle_ranges[i] = {start, (u32)triangle_indices.size() - start};
++    }
++    glBufferData(GL_ELEMENT_ARRAY_BUFFER, triangle_indices.size() * sizeof(u32),
++                 triangle_indices.data(), GL_STREAM_DRAW);
++  }
+   for (u32 i = 0; i < m_next_free_bucket; i++) {
+     auto& bucket = m_buckets[i];
+     auto& first = m_adgifs[bucket.start];
+@@ -289,8 +334,13 @@ void Generic2::do_hud_draws(SharedRenderState* render_state, ScopedProfilerNode&
+       setup_opengl_for_draw_mode(first.mode, first.fix, render_state);
+       setup_opengl_tex(0, first.tbp, first.mode.get_filt_enable(), first.mode.get_clamp_s_enable(),
+                        first.mode.get_clamp_t_enable(), render_state);
+-      glDrawElements(GL_TRIANGLE_STRIP, bucket.idx_count, GL_UNSIGNED_INT,
+-                     (void*)(sizeof(u32) * bucket.idx_idx));
++      if (as_triangles) {
++        glDrawElements(GL_TRIANGLES, triangle_ranges[i].second, GL_UNSIGNED_INT,
++                       (void*)(sizeof(u32) * triangle_ranges[i].first));
++      } else {
++        glDrawElements(GL_TRIANGLE_STRIP, bucket.idx_count, GL_UNSIGNED_INT,
++                       (void*)(sizeof(u32) * bucket.idx_idx));
++      }
+       prof.add_draw_call();
+       prof.add_tri(bucket.tri_count);
+     }
 diff --git a/game/graphics/opengl_renderer/foreground/Merc2.cpp b/game/graphics/opengl_renderer/foreground/Merc2.cpp
 index 68bebd86b..43628b754 100644
 --- a/game/graphics/opengl_renderer/foreground/Merc2.cpp
