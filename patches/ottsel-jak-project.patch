@@ -5491,10 +5491,10 @@ index 000000000..3b787e107
 +}
 diff --git a/game/kernel/common/ottsel_signed_gstate.cpp b/game/kernel/common/ottsel_signed_gstate.cpp
 new file mode 100644
-index 000000000..b53201042
+index 000000000..56f4119bc
 --- /dev/null
 +++ b/game/kernel/common/ottsel_signed_gstate.cpp
-@@ -0,0 +1,414 @@
+@@ -0,0 +1,428 @@
 +#include "ottsel_signed_gstate.h"
 +#ifdef OTTSEL_SIGNED_GSTATE_EXPERIMENT
 +#include <TargetConditionals.h>
@@ -5512,6 +5512,7 @@ index 000000000..b53201042
 +#include <cstdio>
 +#include <cstdlib>
 +#include <cstring>
++#include <string>
 +#include <vector>
 +#include "common/goal_constants.h"
 +#include "common/log/log.h"
@@ -5546,7 +5547,11 @@ index 000000000..b53201042
 +  require(p >= base && p - base <= UINT32_MAX, "pointer outside common u32 window");
 +  return uint32_t(p - base);
 +}
-+void protection(const void* pointer, size_t size, vm_prot_t wanted, bool allow_future_exec = false, bool immutable = false) {
++// "r-x" for a protection, a dash where a right is missing.
++std::string rights(vm_prot_t p) {
++  return {p & VM_PROT_READ ? 'r' : '-', p & VM_PROT_WRITE ? 'w' : '-', p & VM_PROT_EXECUTE ? 'x' : '-'};
++}
++void protection(const char* what, const void* pointer, size_t size, vm_prot_t wanted, bool allow_future_exec = false, bool immutable = false) {
 +  uintptr_t cursor = reinterpret_cast<uintptr_t>(pointer), end = cursor + size;
 +  require(end >= cursor, "VM range overflow");
 +  while (cursor < end) {
@@ -5557,9 +5562,18 @@ index 000000000..b53201042
 +    kern_return_t result = vm_region_64(mach_task_self(), &start, &length,
 +        VM_REGION_BASIC_INFO_64, reinterpret_cast<vm_region_info_t>(&info), &count, &object);
 +    if (object != MACH_PORT_NULL) mach_port_deallocate(mach_task_self(), object);
-+    require(result == KERN_SUCCESS && start <= cursor && length && start + length > cursor &&
-+            info.protection == wanted && (!immutable || info.max_protection == wanted) && (!allow_future_exec || (info.max_protection & VM_PROT_EXECUTE)),
-+            "actual VM protection mismatch");
++    if (!(result == KERN_SUCCESS && start <= cursor && length && start + length > cursor &&
++          info.protection == wanted && (!immutable || info.max_protection == wanted) && (!allow_future_exec || (info.max_protection & VM_PROT_EXECUTE)))) {
++      // Which range and what it has, for a report (ottsel#17).
++      char message[192];
++      std::snprintf(message, sizeof(message),
++                    "actual VM protection mismatch: %s at +0x%lx of 0x%zx has %s (max %s, kern %d), wanted %s%s%s",
++                    what, static_cast<unsigned long>(cursor - reinterpret_cast<uintptr_t>(pointer)), size,
++                    rights(info.protection).c_str(), rights(info.max_protection).c_str(), result,
++                    rights(wanted).c_str(), immutable ? " with the same max" : "",
++                    allow_future_exec ? " with x in max" : "");
++      fail(message);
++    }
 +    cursor = start + length;
 +  }
 +}
@@ -5609,9 +5623,9 @@ index 000000000..b53201042
 +      code = offset(segment.code);
 +      require(code >= manifest.arena_size && segment.text_size <= UINT32_MAX - code,
 +              "signed text overlaps mutable arena or overflows pointer window");
-+      protection(segment.code, segment.text_size, VM_PROT_READ | VM_PROT_EXECUTE, false, true);
++      protection("signed code", segment.code, segment.text_size, VM_PROT_READ | VM_PROT_EXECUTE, false, true);
 +    }
-+    protection(segment.data, segment.data_size, VM_PROT_READ | VM_PROT_WRITE);
++    protection("module data", segment.data, segment.data_size, VM_PROT_READ | VM_PROT_WRITE);
 +    std::vector<uint32_t> occupied;
 +    for (size_t i = 0; i < segment.slot_count; ++i) {
 +      const auto& slot = segment.slots[i];
@@ -5745,14 +5759,14 @@ index 000000000..b53201042
 +  require(mmap(manifest.arena, manifest.arena_size, PROT_READ | PROT_WRITE,
 +               MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == manifest.arena,
 +          "anonymous arena replacement failed");
-+  protection(manifest.arena, manifest.arena_size, VM_PROT_READ | VM_PROT_WRITE, true);
++  protection("arena", manifest.arena, manifest.arena_size, VM_PROT_READ | VM_PROT_WRITE, true);
 +  validate_layout(); prepared = true;
 +  std::fprintf(stderr, "SIGNED GSTATE EXPERIMENT: mixed-runtime arena; reservation=0x%x bytes=%u source=%s\n",
 +               reservation_begin(), GLOBAL_HEAP_END - reservation_begin(), manifest.sha256);
 +  return manifest.arena;
 +}
 +uint32_t heap_end() { require(prepared, "heap before arena initialization"); return reservation_begin(); }
-+void require_rx(const void* address, size_t size) { protection(address, size, VM_PROT_READ | VM_PROT_EXECUTE); }
++void require_rx(const void* address, size_t size) { protection("code", address, size, VM_PROT_READ | VM_PROT_EXECUTE); }
 +size_t loaded_count() { size_t count = 0; for (size_t i=0;i<module_count;++i) count += loaded[i]; return count; }
 +bool valid_function(uint32_t pointer) {
 +  if (!prepared || g_ee_main_mem != manifest.arena || !s7.offset) return false;
