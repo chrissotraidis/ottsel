@@ -2352,18 +2352,23 @@ index c6b58997e..d31c740b2 100644
        if (ImGui::TreeNode("ImGui Styling")) {
          if (ImGui::InputFloat("Font Scale", &Gfx::g_debug_settings.imgui_font_scale)) {
 diff --git a/game/graphics/opengl_renderer/foreground/Generic2.cpp b/game/graphics/opengl_renderer/foreground/Generic2.cpp
-index 6f0a67412..bac62eee3 100644
+index 6f0a67412..633760380 100644
 --- a/game/graphics/opengl_renderer/foreground/Generic2.cpp
 +++ b/game/graphics/opengl_renderer/foreground/Generic2.cpp
-@@ -1,5 +1,7 @@
+@@ -1,5 +1,12 @@
  #include "Generic2.h"
  
++#include <cstdio>
++#include <filesystem>
++
++#include <unistd.h>
++
 +#include "common/log/log.h"
 +
  #include "game/graphics/opengl_renderer/AdgifHandler.h"
  
  #include "third-party/imgui/imgui.h"
-@@ -78,6 +80,17 @@ void Generic2::render_in_mode(DmaFollower& dma,
+@@ -78,6 +85,62 @@ void Generic2::render_in_mode(DmaFollower& dma,
      }
    }
  
@@ -2378,10 +2383,55 @@ index 6f0a67412..bac62eee3 100644
 +    return;
 +  }
 +
++  // ottsel#22 diagnostic: when /tmp/generic2-hud-dump exists, write one frame of HUD fragments.
++  if (std::filesystem::exists("/tmp/generic2-hud-dump")) {
++    bool any_hud = false;
++    for (u32 i = 0; i < m_next_free_frag; i++) {
++      any_hud = any_hud || m_fragments[i].uses_hud;
++    }
++    if (any_hud) {
++      std::remove("/tmp/generic2-hud-dump");
++      std::string dump_path = fmt::format("/tmp/generic2-hud-{}.txt", (int)getpid());
++      FILE* out = fopen(dump_path.c_str(), "w");
++      for (u32 i = 0; i < m_next_free_frag; i++) {
++        const auto& frag = m_fragments[i];
++        if (!frag.uses_hud) {
++          continue;
++        }
++        fprintf(out, "frag %u vtx %u+%u adgif %u+%u mscal %u\n", i, frag.vtx_idx, frag.vtx_count,
++                frag.adgif_idx, frag.adgif_count, frag.mscal_addr);
++        fprintf(out, "header");
++        for (u32 b = 0; b < FRAG_HEADER_SIZE; b += 4) {
++          u32 word;
++          memcpy(&word, frag.header + b, 4);
++          fprintf(out, " %08x", word);
++        }
++        fprintf(out, "\n");
++        for (u32 a = frag.adgif_idx; a < frag.adgif_idx + frag.adgif_count; a++) {
++          const u8* raw = (const u8*)&m_adgifs[a].data;
++          fprintf(out, "adgif");
++          for (u32 b = 0; b < sizeof(AdGifData); b += 8) {
++            u64 word;
++            memcpy(&word, raw + b, 8);
++            fprintf(out, " %016llx", (unsigned long long)word);
++          }
++          fprintf(out, "\n");
++        }
++        for (u32 v = frag.vtx_idx; v < frag.vtx_idx + frag.vtx_count; v++) {
++          const auto& vtx = m_verts[v];
++          fprintf(out, "v %u xyz %g %g %g st %g %g adc %u rgba %u %u %u %u\n", v, vtx.xyz[0],
++                  vtx.xyz[1], vtx.xyz[2], vtx.st[0], vtx.st[1], vtx.adc, vtx.rgba[0], vtx.rgba[1],
++                  vtx.rgba[2], vtx.rgba[3]);
++        }
++      }
++      fclose(out);
++    }
++  }
++
    m_empty = m_next_free_vert == 0;
  
    {
-@@ -100,9 +113,20 @@ void Generic2::render_in_mode(DmaFollower& dma,
+@@ -100,9 +163,20 @@ void Generic2::render_in_mode(DmaFollower& dma,
      }
    }
  
