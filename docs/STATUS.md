@@ -2,6 +2,13 @@
 
 Authority: [GOAL_LOOP.md](GOAL_LOOP.md). The log below keeps its last eight lines.
 
+## To do: week of 7 December 2026
+
+1. **Assets not showing properly (Chris, 5 December).** Write down which assets, where, and on which device and version, and compare with [#4](https://github.com/chrissotraidis/ottsel/issues/4) (invisible orbs on an A12Z iPad). The `[FAKEISO] failed to find SAGWAD ENG` lines in the log are expected, since the retail disc has no `SAGWAD.ENG`.
+2. **LiveContainer ([#17](https://github.com/chrissotraidis/ottsel/issues/17), Chris decides).** 0.1.4 finds the signed arena when another app loads Ottsel, and 0.1.5 names the failing range. Inside LiveContainer the signed code's maximum protection is rwx, where Ottsel requires r-x. Decide whether to relax that check when another app loads Ottsel.
+3. **Vector shuffle fix ([#15](https://github.com/chrissotraidis/ottsel/pull/15)).** Play past Sandover on a device with it, then merge.
+4. **Old draft.** Keep or close [#7](https://github.com/chrissotraidis/ottsel/pull/7) (Windows route).
+
 ## Board - 2026-10-12
 
 Current gate: **G4 - a real playtest on the iPad** (G1 met in the Simulator; G2 and G3 met on a physical
