@@ -47,7 +47,9 @@ shell.
   uses the existing stubs), and `FlushInstructionCache` instead of
   `__clear_cache` in `CodeTester.cpp`. With them, `goalc.exe` and
   `extractor.exe` build natively on Windows 11 ARM64 with Visual Studio 2022's
-  clang-cl and run there. These changes do not affect the Mac: Mac builds from
+  clang-cl and run there, and `.github/workflows/windows-host-tools.yml` builds
+  and starts both tools on GitHub's `windows-11-arm` runner as well as
+  `windows-2022`. These changes do not affect the Mac: Mac builds from
   the supported disc produced all 321 `out/jak1/iso` files byte-identical with
   and without them, including `KERNEL.CGO` (`c370e1c6…53590`) and `GAME.CGO`
   (`f8184914…66459`).

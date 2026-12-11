@@ -1,8 +1,8 @@
 name: Windows host tools
 # Builds Ottsel's patched OpenGOAL host tools (goalc, extractor) on GitHub's
-# x64 Windows runner and starts them. Public code only: no disc, no game data,
-# and nothing is uploaded. This is the first half of a Windows build route;
-# see docs/WINDOWS_ROUTE.md.
+# x64 and ARM64 Windows runners and starts them. Public code only: no disc, no
+# game data, and nothing is uploaded. This is the first half of a Windows build
+# route; see docs/WINDOWS_ROUTE.md.
 on:
   workflow_dispatch:
   pull_request:
