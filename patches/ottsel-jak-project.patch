@@ -5624,10 +5624,10 @@ index 000000000..3b787e107
 +}
 diff --git a/game/kernel/common/ottsel_signed_gstate.cpp b/game/kernel/common/ottsel_signed_gstate.cpp
 new file mode 100644
-index 000000000..56f4119bc
+index 000000000..37f8cccb6
 --- /dev/null
 +++ b/game/kernel/common/ottsel_signed_gstate.cpp
-@@ -0,0 +1,428 @@
+@@ -0,0 +1,440 @@
 +#include "ottsel_signed_gstate.h"
 +#ifdef OTTSEL_SIGNED_GSTATE_EXPERIMENT
 +#include <TargetConditionals.h>
@@ -5696,16 +5696,28 @@ index 000000000..56f4119bc
 +        VM_REGION_BASIC_INFO_64, reinterpret_cast<vm_region_info_t>(&info), &count, &object);
 +    if (object != MACH_PORT_NULL) mach_port_deallocate(mach_task_self(), object);
 +    if (!(result == KERN_SUCCESS && start <= cursor && length && start + length > cursor &&
-+          info.protection == wanted && (!immutable || info.max_protection == wanted) && (!allow_future_exec || (info.max_protection & VM_PROT_EXECUTE)))) {
++          info.protection == wanted &&
++          (!immutable || (info.max_protection & wanted) == wanted) &&
++          (!allow_future_exec || (info.max_protection & VM_PROT_EXECUTE)))) {
 +      // Which range and what it has, for a report (ottsel#17).
 +      char message[192];
 +      std::snprintf(message, sizeof(message),
 +                    "actual VM protection mismatch: %s at +0x%lx of 0x%zx has %s (max %s, kern %d), wanted %s%s%s",
 +                    what, static_cast<unsigned long>(cursor - reinterpret_cast<uintptr_t>(pointer)), size,
 +                    rights(info.protection).c_str(), rights(info.max_protection).c_str(), result,
-+                    rights(wanted).c_str(), immutable ? " with the same max" : "",
++                    rights(wanted).c_str(), immutable ? " in max" : "",
 +                    allow_future_exec ? " with x in max" : "");
 +      fail(message);
++    }
++    if (immutable && info.max_protection != wanted) {
++      // Hosts such as LiveContainer map signed code with current r-x but max rwx (ottsel#17).
++      static bool warned_mutable_max = false;
++      if (!warned_mutable_max) {
++        warned_mutable_max = true;
++        lg::warn("SIGNED GSTATE: {} at +0x{:x} has {} with max {} (normal installs use max {}); continuing",
++                 what, static_cast<unsigned long>(cursor - reinterpret_cast<uintptr_t>(pointer)),
++                 rights(info.protection), rights(info.max_protection), rights(wanted));
++      }
 +    }
 +    cursor = start + length;
 +  }

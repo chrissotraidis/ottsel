@@ -91,11 +91,7 @@ Touch controls, controllers, TV output, cheats, saves, Play as Mario and texture
 
 ## Current status
 
-**Ottsel 0.1.6 is a developer preview.** The Precursor Orb icon in the pause menu draws again. 0.1.5 and
-earlier showed a white egg in its place. Since 0.1.5, when a boot check stops the game, the log that
-**Share Logs…** sends says why, and for a memory protection check it names the range and the protection found. One of those checks
-stopped earlier versions at boot inside LiveContainer, and 0.1.4 passes it (LiveContainer itself is not
-supported or tested).
+**Ottsel 0.1.7 is a developer preview.** It fixes ARM64 vector swizzle permutations (#15), adds Windows host-tool builds (#7), and allows signed code mapped `r-x` with a broader `max_protection` (such as LiveContainer's `rwx` max, #17; LiveContainer itself remains untested). 0.1.6 fixed the Precursor Orb icon in the pause menu (0.1.5 and earlier showed a white egg in its place). Since 0.1.5, when a boot check stops the game, the log that **Share Logs…** sends says why, and for a memory protection check it names the range and the protection found.
 Since 0.1.3 the previous session's logs are kept when you reopen the app, so **Share Logs…** can send the
 session that crashed. Since 0.1.2 the game comes up the right way up and
 fills the screen on a TV or monitor connected to an iPad: in November 2026 0.1.2 was installed over the
